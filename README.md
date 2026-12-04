@@ -4,9 +4,9 @@ Reference implementation for **FDE Module 03.4 (Loop Budgets, Checkpoints & Grac
 
 ## What This Covers
 
-- **Multi-dimensional loop budgets:** Enforces `max_steps`, `max_total_tokens`, and `max_elapsed_ms` ceilings before every step.
-- **Deterministic cycle detection:** Detects repeated identical `(tool_name, arguments)` calls and halts immediately rather than burning remaining budget.
-- **Context compaction & graceful fallback:** Compacts older step observations when context exceeds `max_context_chars` while retaining the goal and recent steps, and returns structured partial diagnostics on early termination or tool errors.
+- **Multi-dimensional loop budgets:** Enforces `max_steps`, planner-estimated `max_total_tokens`, and cooperative `max_elapsed_ms` ceilings.
+- **Strict argument validation & cycle detection:** Rejects circular, deeply nested, or non-JSON arguments and halts immediately on repeated `(tool_name, arguments)` calls.
+- **Context compaction, observation caps & graceful fallback:** Compacts older steps while preserving the goal and recent observations, caps retained observation size with `max_observation_chars`, and returns structured diagnostics on early termination or failures.
 
 ## Setup & Running Tests
 
