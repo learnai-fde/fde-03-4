@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from typing import Any, Literal
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 TerminationReason = Literal[
     "completed",
@@ -12,6 +12,8 @@ TerminationReason = Literal[
     "timeout_exceeded",
     "cycle_detected",
     "tool_execution_error",
+    "planner_error",
+    "checkpoint_persistence_error",
 ]
 
 
@@ -39,6 +41,7 @@ class LoopBudget(BaseModel):
     max_total_tokens: int = Field(default=4000)
     max_elapsed_ms: int = Field(default=10000)
     max_context_chars: int = Field(default=1200)
+    max_observation_chars: int = Field(default=4000)
     keep_recent_steps: int = Field(default=2)
 
     @field_validator(
@@ -46,6 +49,7 @@ class LoopBudget(BaseModel):
         "max_total_tokens",
         "max_elapsed_ms",
         "max_context_chars",
+        "max_observation_chars",
         "keep_recent_steps",
     )
     @classmethod
@@ -69,6 +73,20 @@ class PlannedStep(BaseModel):
     def _validate_tokens(cls, value: int) -> int:
         return _require_positive_int(value, "estimated_tokens")
 
+    @model_validator(mode="after")
+    def _validate_action_shape(self) -> "PlannedStep":
+        if self.done:
+            if self.final_answer is None or not self.final_answer.strip():
+                raise ValueError("done=True requires a non-blank final_answer")
+            if self.tool_name is not None or self.arguments:
+                raise ValueError("done=True cannot include a tool_name or tool arguments")
+        else:
+            if self.final_answer is not None:
+                raise ValueError("done=False cannot include a final_answer")
+            if self.tool_name is None or not self.tool_name.strip():
+                raise ValueError("done=False requires a non-blank tool_name")
+        return self
+
 
 class ToolStepRecord(BaseModel):
     """Persisted checkpoint for a single executed tool step."""
@@ -79,9 +97,9 @@ class ToolStepRecord(BaseModel):
     tool_name: str = Field(min_length=1)
     arguments: dict[str, Any]
     observation: str = Field(min_length=1)
-    tokens_used: int
+    estimated_tokens: int
 
-    @field_validator("step_number", "tokens_used")
+    @field_validator("step_number", "estimated_tokens")
     @classmethod
     def _validate_step_ints(cls, value: int, info) -> int:
         return _require_positive_int(value, info.field_name)
